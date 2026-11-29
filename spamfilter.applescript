@@ -1,5 +1,5 @@
 /*
-spamfilter.scpt for Apple Mail.app on macOS
+spamfilter for Apple Mail.app on macOS
 Copyright (c) 2026 Christian Sturm
 
 This program is free software: you can redistribute it and/or modify
@@ -410,7 +410,7 @@ SpamFilterHandler.prototype.filterMessage = function(rule, message) {
 			this.moveToTrash(message)
 		}
 		
-		delay(0.5)  // avoid DoS of your mail server
+		delay(0.25)  // avoid DoS of your mail server
 		return true
 	} else {
 		//console.log("No blacklist matches found")
@@ -529,7 +529,7 @@ SpamFilterHandler.prototype.filterMailboxInLoops = function(boxRule, mailbox) {
 	// try multiple times to catch all unread messages in INBOX
 	var iterations = 2, remainingErrorRetries = 4
 	for (var i=0; i<iterations; i++) {
-		delay(0.5)
+		delay(0.3)
 		var unreadCount = mailbox.unreadCount
 		if (unreadCount == 0) break
 		
@@ -1080,17 +1080,19 @@ function getLocalHeader (headerName, searchContent, startPos) {
 	headerStartPos += startPos + 1
 	
 	var headerEndPos = searchContent.indexOf("\n", headerStartPos + headerName.length)
-	var line = searchContent.substring(headerStartPos + headerName.length, headerEndPos).trim()
+	var line = searchContent.substring(headerStartPos + headerName.length, headerEndPos).trim(),
+		nextLineStart = searchContent[headerEndPos + 1]
 	var lineEndPos = headerEndPos
-		
-	while (line[line.length-1] === ";") {
+	
+	while (line[line.length-1] === ";" || nextLineStart[0] === ' ' || nextLineStart[0] === '\t') {
 		// another parameter in next line
-		headerEndPos = searchContent.indexOf("\n", headerEndPos+1)
+		headerEndPos = searchContent.indexOf("\n", headerEndPos + 1)
 		// skip empty lines
 		if (headerEndPos-1 === lineEndPos) continue
 		
-		line = searchContent.substring(lineEndPos+1, headerEndPos).trim()
+		line = searchContent.substring(lineEndPos + 1, headerEndPos).trim()
 		lineEndPos = headerEndPos
+		nextLineStart = searchContent[headerEndPos + 1]
 	}
 	
 	return {headerContent: searchContent.substring(headerStartPos + headerName.length, headerEndPos).trim(),
@@ -2553,7 +2555,7 @@ Mailbox.prototype.getMessageListByDateInterval2 = function(minDate, maxDate) {
 		} else {  // found message is older than searched timestamp
 			oldestIdx = pivotIdx - 1
 		}
-	  } //while (oldestIdx - newestIdx > 0)
+	  }
 	  // here: newestIdx = oldestIdx
 	  pivotIdx = newestIdx
 	  pivotMsg = new Message(totalMsgList[pivotIdx]),
@@ -2671,35 +2673,31 @@ function CliMode() {
 	
 	CliMode.isCliMode = true
 	
-	const findStartIdx = (cmd) => {
-		return args.js.findIndex((arg) => arg.js == cmd)
-	}
-	
 	// print all args for debugging
 	/*const printArgs = () => {
 		var list = ''
 		for (let i=0; i<args.count; i++) {
 			list += ' '+ args.js[i].js
 		}
-		$.printf(`${args.count} args: ${list}\n`)
+		CliMode.println(`${args.count} args: ${list}`)
 	}
 	printArgs()*/
 	
-	var cmdIdx = findStartIdx('--similarity')
-	if (cmdIdx >= 1) {
-		CliMode.similarity(args.js.slice(cmdIdx + 1))
+	var cmdRes = CliMode.findArg(args.js, '--similarity', 2)
+	if (cmdRes.length >= 1) {
+		CliMode.similarity(cmdRes)
 		$.exit(0)
-	} else if ((cmdIdx = CliMode.findArg(args.js, '--selector-stats', 5)).length > 0) {
-		CliMode.selectorStats(cmdIdx)
+	} else if ((cmdRes = CliMode.findArg(args.js, '--selector-stats', 9)).length > 0) {
+		CliMode.selectorStats(cmdRes)
 		$.exit(0)
-	} else if ((cmdIdx = findStartIdx('--account-details')) >= 1) {
-		CliMode.accountDetails(args.js.slice(cmdIdx + 1))
+	} else if ((cmdRes = CliMode.findStartIdx(args.js, '--account-details')) >= 1) {
+		CliMode.accountDetails(args.js.slice(cmdRes + 1))
 		$.exit(0)
-	} else if ((cmdIdx = findStartIdx('--match-details')) >= 1) {
+	} else if ((cmdRes = CliMode.findStartIdx(args.js, '--match-details')) >= 1) {
 		shouldAlertMatchDetails = true
 		run()
 		$.exit(0)
-	} else if ((cmdIdx = findStartIdx('--help')) >= 1) {
+	} else if ((cmdRes = CliMode.findStartIdx(args.js, '--help')) >= 1) {
 		CliMode.printHelp()
 		$.exit(0)
 	}
@@ -2716,30 +2714,34 @@ CliMode.findArg = function(args, cmd, argNum) {
 }
 /** set to boolean true if CLI mode has been detected */
 CliMode.isCliMode = false
+/** print str to console (stdout) with trailing line break */
+CliMode.println = function(str) {
+	$.printf(str +'\n')
+}
 /** entry point for --similarity CLI flag */
 CliMode.similarity = function(args) {
 	if (args.count < 2) {
-		$.printf('Usage: --similarity <needleStr> <haystackStr>\n')
+		CliMode.println('Usage: --similarity <needleStr> <haystackStr>')
 		return
 	}
 	
-	const needle = args[0].js, haystack = args[1].js,
+	const needle = args[0], haystack = args[1],
 		canonNeedle = Utils.canonicalize(needle),
 		canonHaystack = Utils.canonicalize(haystack)
 	const dlDist = Similarity.getDamerauLevenshtein(canonNeedle, canonHaystack),
 		jwSim = Similarity.getFreeShiftJaroWinklerSim(canonNeedle, canonHaystack)
 	
-	$.printf(`Similarity results for "${needle}" and "${haystack}"\n`
+	CliMode.println(`Similarity results for "${needle}" and "${haystack}"\n`
 		+`Canonicalized forms: "${canonNeedle}" and "${canonHaystack}"\n`
 		+`Equality:\t\t\t${canonHaystack.includes(canonNeedle)}\n`
 		+`Damerau-Levenshtein distance:\t${dlDist}\n`
-		+`Jaro-Winkler similarity:\t${jwSim}\n`)
+		+`Jaro-Winkler similarity:\t${jwSim}`)
 }
 
 /** entry point for --selector-stats CLI flag */
 CliMode.selectorStats = function(args) {
 	if (args.length < 1) {
-		$.printf('Usage: --selector-stats <selectorStr> [--similarity-mode <algo>:<threshold>] [--mailbox <account>:<mailbox>] [--period <daysPeriod>]\n')
+		CliMode.println('Usage: --selector-stats <selectorStr> [--similarity-mode <algo>:<threshold>] [--mailbox <account>:<mailbox>] [--period <daysPeriod>]')
 		return
 	}
 	
@@ -2777,7 +2779,7 @@ CliMode.selectorStats = function(args) {
 	  }
 	})()
 	if (minDate > maxDate || !minDate.getTime() || !maxDate.getTime()) {
-		$.printf(`Invalid date interval: from ${minDate} to ${maxDate}\n`)
+		CliMode.println(`Invalid date interval: from ${minDate} to ${maxDate}`)
 		return
 	}
 	
@@ -2788,16 +2790,16 @@ CliMode.selectorStats = function(args) {
 	try {
 		account = Account.getAccountByName(accountName)
 		if (accountAndMailbox && !account) {
-		  $.printf('Unknown account: '+ accountName +'\n')
+		  CliMode.println('Unknown account: '+ accountName)
 		  return
 		}
 	} catch (e) {
-		$.printf(e.message +'\n')
+		CliMode.println(e.message)
 		return
 	}
-	const mailbox = account ? account.getMailboxByName(mailboxName) : null
-	if (accountAndMailbox && !mailbox) {
-		$.printf('Unknown mailbox: '+ mailboxName +'\n')
+	const mailbox = account && mailboxName ? account.getMailboxByName(mailboxName) : null
+	if (accountAndMailbox && !mailbox && mailboxName) {
+		CliMode.println('Unknown mailbox: '+ mailboxName)
 		return
 	}
 	
@@ -2834,22 +2836,23 @@ CliMode.selectorStats = function(args) {
 	const senderAddressMap = new Map()  // stores results of all matching messages
 	const getOrCreateSenderItem = CliMode.selectorStats.getOrCreateSenderItem
 	
-	$.printf(`Selector stats for "${canonicalSelector}" (canonicalized)\n`)
-	$.printf(`\n${accountList.length} accounts:\n`)
+	CliMode.println(`Selector stats for "${canonicalSelector}" (canonicalized)`)
+	CliMode.println(`\n${accountList.length} accounts:`)
 	
 	const execPath = $.NSBundle.mainBundle.executablePath.js,
 		taskQueue = new TaskQueue(execPath)
 	
 	// build argument list base reused in every child task
 	const rawArgs = $.NSProcessInfo.processInfo.arguments
-	const argsBase = [rawArgs.js[1].js, '--selector-stats', selector, '--json', '--child']
+	const argsBase = [execPath .endsWith('/osascript') ? rawArgs.js[1].js : rawArgs.js[0].js,
+	  '--selector-stats', selector, '--json', '--child']
 	if (simMode) argsBase.push('--similarity-mode', simMode)
 	if (accountAndMailbox) argsBase.push('--mailbox', accountAndMailbox)
 	
 	// analyze accounts and mailboxes
 	const perfStartTime = Date.now()
 	accountList.forEach((account) => {
-		$.printf(`Searching ${account.name}...\n`)
+		CliMode.println(`Searching ${account.name}...`)
 		const accountDomainList = account.emailAddressList.map((address) => {
 			return Utils.extractAddress(address, true)
 		})
@@ -2859,19 +2862,18 @@ CliMode.selectorStats = function(args) {
 			const mailboxName = mailbox.name.toLowerCase()
 			if (skippedBoxList.includes(mailboxName)) return
 			
-			const messageList = mailbox.getMessageListByDateInterval2(minDate, maxDate)//mailbox.messageList()
+			const messageList = mailbox.getMessageListByDateInterval2(minDate, maxDate)
+			CliMode.println(` ${messageList.length} messages in ${mailbox.name}`)
 			
 			// serial implementation
 			if (isChildProc || messageList.length <= 50) {
 			  for (const message of messageList) {
 				CliMode.selectorStats.analyzeMessage(message, account, mailbox, senderAddressMap, includesSelector, authHandlers)
 			  }
-			  $.printf(`${messageList.length} messages in ${mailbox.name}\n`)
 			  return
 			}
 			
 			// parallel implementation (NSTask)
-			$.printf('message count: '+ messageList.length +'\n')
 			const taskCount = Math.min(Math.ceil(mailbox.messageCount / 500), 6),
 				messagesPerTask = Math.max(Math.floor(messageList.length / taskCount), 1),
 				taskResultList = []
@@ -2883,14 +2885,14 @@ CliMode.selectorStats = function(args) {
 				const startIdx = taskIdx * messagesPerTask
 				const endIdx = taskIdx < taskCount-1 ? startIdx + messagesPerTask - 1
 				 : messageList.length - 1
-				$.printf(`new Task startIdx: ${startIdx}, endIdx: ${endIdx}\n`)
+				CliMode.println(`new Task startIdx: ${startIdx}, endIdx: ${endIdx}`)
 				
 				// convert boundaries to timestamps and avoid intersection of task intervals
 				const rawRightTs = new Date(messageList[startIdx].getField2('date')).getTime()
 				const rightTs = rawRightTs == lastLeftTs ? rawRightTs - 1 : rawRightTs,
 					leftTs = new Date(messageList[endIdx].getField2('date')).getTime()
 				lastLeftTs = leftTs
-				$.printf(leftTs +','+ rightTs +'\n')
+				CliMode.println(leftTs +','+ rightTs)
 				
 				CliMode.selectorStats.enqueueTask(taskQueue, taskIdx,
 				  argsBase.concat('--period', leftTs +','+ rightTs), senderAddressMap)
@@ -2898,7 +2900,7 @@ CliMode.selectorStats = function(args) {
 		})
 	})
 	taskQueue.wait()
-	$.printf(`\nComputation time: ${(Date.now() - perfStartTime) / 1000} sec\n`)
+	CliMode.println(`\nComputation time: ${(Date.now() - perfStartTime) / 1000} sec`)
 	
 	// convert stats structure to json compatible object and print
 	if (useJsonOutput) {
@@ -2906,6 +2908,7 @@ CliMode.selectorStats = function(args) {
 		senderAddressMap.forEach((stats, senderAddress) => {
 			jsonObj[senderAddress] = CliMode.selectorStats.statsToJsonObj(stats)
 		})
+		
 		$.printf('\n\n'+ JSON.stringify(jsonObj))
 		return
 	}
@@ -2915,12 +2918,14 @@ CliMode.selectorStats = function(args) {
 }
 /** adds a new task for the given time interval to the working queue and aggregate results */
 CliMode.selectorStats.enqueueTask = function(taskQueue, taskIdx, args, senderAddressMap) {
+  //CliMode.println(args)
   taskQueue.async(args, (res, error) => {
-	$.printf('Task '+ taskIdx +' finished\n')
+	CliMode.println(`Task ${taskIdx} finished`)
 	if (res === null) {
-		$.printf(`No result, error: ${error.localizedDescription.js}\n`)
+		CliMode.println(`No result, error: ${error.localizedDescription.js}`)
 		return
 	}
+	//CliMode.println(`<!-- ${res} -->`)
 	
 	// extract json result
 	const jsonStartIdx = res.lastIndexOf('\n\n'),
@@ -2929,10 +2934,10 @@ CliMode.selectorStats.enqueueTask = function(taskQueue, taskIdx, args, senderAdd
 	try {
 		jsonObj = JSON.parse(jsonStr)
 	} catch (err) {
-		$.printf(err.message +'\n')
+		CliMode.println(err.message)
 		return
 	}
-	//$.printf(res)
+	
 	const arrayToSet = (obj, key) => { obj[key] = new Set(obj[key]) }
 	for (const address in jsonObj) {
 		// convert certain json properties back to Sets and Maps
@@ -3167,9 +3172,9 @@ CliMode.selectorStats.printResults = function(senderAddressMap) {
 		return res
 	}
 	
-	$.printf(`\nResults: ${senderAddressMap.size}\n`)
+	CliMode.println(`\nResults: ${senderAddressMap.size}`)
 	if (senderAddressMap.size == 0) {
-		$.printf('\nNo results found\n\n')
+		CliMode.println('\nNo results found\n')
 		return
 	}
 	senderAddressMap.forEach((stats, senderAddress) => {
@@ -3206,7 +3211,7 @@ CliMode.selectorStats.printResults = function(senderAddressMap) {
 	if (domainMap.size == senderAddressMap.size) return  // no meaningful aggregation
 	
 	// print domain-aggregated results
-	$.printf(`\nDomain-aggregated results: ${domainMap.size}\n`)
+	CliMode.println(`\nDomain-aggregated results: ${domainMap.size}`)
 	domainMap.forEach((domainStats, domainName) => {
 		var res = ''
 		res += createResultItemString(domainStats, 'Domain '+ domainName)
@@ -3222,17 +3227,17 @@ CliMode.accountDetails = function(args) {
 		mailboxList = account.mailboxList.reduce((acc, curr) => {
 			return (acc.name ? `${acc.name} (${acc.messageCount})` : acc) +', ' + `${curr.name} (${curr.messageCount})`
 		})
-	  $.printf(`Name: ${account.name}\nAddresses: ${emailAddressList.join(', ')}\nMailboxes: ${mailboxList}\n\n`)
+	  CliMode.println(`Name: ${account.name}\nAddresses: ${emailAddressList.join(', ')}\nMailboxes: ${mailboxList}\n`)
 	})
 }
 /** entry point for --help CLI flag */
 CliMode.printHelp = function() {
-	$.printf('Usage:\n\n'
+	CliMode.println('Usage:\n\n'
 	  +'--selector-stats <selectorStr> [--similarity-mode <algo>:<threshold>] [--mailbox <account>:<mailbox>] [--period <daysPeriod>]\nPrints all sender addresses and authentication statistics for messages for the given account/mailbox tuple (default: all accounts) that matched the selector string within the given period of days (default: 365; alternative date interval syntax: <startDate>,<endDate> both of ISO format YYYY-MM-DD). The similarity mode can be changed to "dl" or "jw" (default: "canonical"). The days of occurence of results other than "pass" are listed as "Error days". Note: This operation can take up some time for large mailboxes!\n\n'
 	  +'--similarity <needleStr> <haystackStr>\nApplies all similarity algorithms on both provided strings and prints the results.\n\n'
 	  +'--account-details\nPrints address and mailbox details for all enabled accounts.\n\n'
 	  +'--match-details\nTemporarily sets the `shouldAlertMatchDetails` config to `true` and runs the filter process.\n\n'
-	  +'--help\nPrints this help.\n')
+	  +'--help\nPrints this help.')
 }
 
 
@@ -3252,7 +3257,7 @@ TaskQueue.prototype.async = function(args, completion) {
 	const pipe = $.NSPipe.pipe
 	task.standardOutput = pipe
 	task.terminationHandler = (task) => {
-		$.printf('task terminated with status '+ task.terminationStatus +'\n')
+		CliMode.println('task terminated with status '+ task.terminationStatus)
 	}
 	
 	this._readyQueue.push({task: task, args: args, pipe: pipe, completion: completion})
@@ -3266,7 +3271,7 @@ TaskQueue.prototype._launchNext = function(actIdx) {
 	let error = $()
 	taskDesc.task.launchAndReturnError(error)
 	if (!error.isNil()) console.log(error.code)
-	//$.printf('launched task\n')
+	//CliMode.println('launched task')
 	
 	if (actIdx === undefined) this._activeQueue.push(taskDesc)
 	else this._activeQueue[actIdx] = taskDesc
@@ -3282,17 +3287,17 @@ TaskQueue.prototype.wait = function() {
 		this._activeQueue[idx] = null
 		this._activeProcsCount--
 		this._launchNext(idx)
-		//$.printf('task finished with status '+ taskDesc.task.terminationStatus +' '+ (taskDesc.task.terminationReason == $.NSTaskTerminationReasonExit) + '\n')
+		//CliMode.println('task finished with status '+ taskDesc.task.terminationStatus +' '+ (taskDesc.task.terminationReason == $.NSTaskTerminationReasonExit))
 		const error = $(),
 			data = taskDesc.pipe.fileHandleForReading.readDataToEndOfFileAndReturnError(error)
 		if (data.isNil()) taskDesc.completion(null, error)
 		else {
 			const resStr = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)
-			//$.printf('got result\n')
+			//CliMode.println('got result')
 			taskDesc.completion(ObjC.unwrap(resStr), null)
 		}
 	})
 	delay(0.25)
-	//$.printf('readyQueue.len:'+ this._readyQueue.length +'\n')
+	//CliMode.println('readyQueue.len:'+ this._readyQueue.length)
   }
 }
