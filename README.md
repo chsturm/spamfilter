@@ -71,7 +71,13 @@ The list items from `trustList` to `headerBlacklist` are always processed in the
 
 ### Sender authentication policies
 These policies help to detect phishing and spoofing through the definition of constraints that certain user-defined trusted senders must comply with. Senders are identified by selector strings searched in the whole "From" header of the message (human-readable display name + email address).  
-Corresponding policies are based upon a combination of DKIM ([RFC6376](https://datatracker.ietf.org/doc/html/rfc6376), [wiki](https://en.wikipedia.org/wiki/DomainKeys_Identified_Mail)), SPF ([RFC7208](https://datatracker.ietf.org/doc/html/rfc7208), [wiki](https://en.wikipedia.org/wiki/Sender_Policy_Framework)), DMARC ([RFC7489](https://datatracker.ietf.org/doc/html/rfc7489), [wiki](https://en.wikipedia.org/wiki/DMARC)) and Authentication-Results ([RFC8601](https://datatracker.ietf.org/doc/html/rfc8601), [wiki](https://en.wikipedia.org/wiki/Email_authentication#Authentication-Results)) IETF standards to verify the original sender domain found within the "From" header as well as a configurable list of allowed sender addresses for each selector. Violation of the so found policy, i.e., an invalid sender address for the given selector or invalid headers, causes a spam match per default.
+Corresponding policies are based upon a combination of the IETF standards
+* DKIM ([RFC6376](https://datatracker.ietf.org/doc/html/rfc6376), [wiki](https://en.wikipedia.org/wiki/DomainKeys_Identified_Mail)): cryptographic signature of certain message content by any signers; verified by DNS lookups
+* SPF ([RFC7208](https://datatracker.ietf.org/doc/html/rfc7208), [wiki](https://en.wikipedia.org/wiki/Sender_Policy_Framework)): DNS-based identity check of sending server (IP address, MailFrom/ Return-Path values, hostname)
+* DMARC ([RFC9989](https://datatracker.ietf.org/doc/html/rfc9989), [wiki](https://en.wikipedia.org/wiki/DMARC)): enforces both DKIM signers and the sending server's identity to match either the exact domain of the sender address found within the "From" header or a common organizational domain; policies looked up via DNS
+* Authentication-Results ([RFC8601](https://datatracker.ietf.org/doc/html/rfc8601), [wiki](https://en.wikipedia.org/wiki/Email_authentication#Authentication-Results)): lists the results of DKIM, SPF and DMARC checks carried out by any receiving mail server for further client-side analysis
+
+as well as a configurable list of allowed sender addresses for each selector. Violation of the so found policy, i.e., an invalid sender address for the given selector or invalid headers, causes a spam match per default.
 
 An extended sample might look like this:
 
@@ -207,7 +213,7 @@ Selector `GitHub` defines two policies:
 
 As soon as a policy is violated, the message is spam.
 
-The second trust list item provides two alternative selectors `Microsoft` and `office365support`. The comparison between selectors and "From" header follows similarity mode Jaro-Winkler which requires the calculated score to be at least 0.64. This covers, e.g., the subtle substitution of I (capital i) with l (small L),  O (capital o) with 0 (zero) and S with $ as well as permutations of characters and digits. For debugging reasons, similarity details are alerted to the user.
+The second trust list item provides two alternative selectors `Microsoft` and `office365support`. The comparison between selectors and "From" header follows similarity mode Jaro-Winkler which requires the calculated score to be at least 0.64. This covers homograph attacks, e.g., the subtle substitution of I (capital i) with l (small L), O (capital o) with 0 (zero), S with $ and m with rn (r, n) as well as permutations of characters and digits. For debugging reasons, similarity details are alerted to the user.
 There is only one policy:
 1. Sender address must originate from domain `microsoft.com`, a subdomain or from `office365support.com`. The message must have a "DKIM-Signature" header created by the sender domain (DMARC `s` mode) or a passed "Received-SPF" header matching both the "Return-Path" header and the sender domain with domain equality (DMARC `s` mode). Additionally, an "Authentication-Results" header (from `bar.com`, c.f. above) must list the passed methods `dkim`, `spf` and `dmarc`. Edge or borderline cases (`softfail`, `temperror`) are modified to the extend that only `softfail` results are handled in the default `strict` mode, which means flagging the message as junk. both `temperror` and `neutral` results are implicitly `relaxed` then, which doesn't cause any signalling.
 

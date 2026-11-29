@@ -76,8 +76,16 @@ The list items from trustList to headerBlacklist are always processed in the ord
 
 SENDER AUTHENTICATION POLICIES
 
-These policies help to detect phishing and spoofing through the definition of constraints that certain user-defined trusted senders must comply with. Senders are identified by selector strings searched in the whole "From" header of the message (human-readable display name + email address).  
-Corresponding policies are based upon a combination of DKIM, SPF, DMARC and Authentication-Results IETF standards to verify the original sender domain found within the "From" header as well as a configurable list of allowed sender addresses for each selector. Violation of the so found policy, i.e., an invalid sender address for the given selector or invalid headers, causes a spam match per default.
+These policies help to detect phishing and spoofing through the definition of constraints that certain user-defined trusted senders must comply with. Senders are identified by selector strings searched in the whole "From" header of the message (human-readable display name + email address).
+
+Corresponding policies are based upon a combination of the IETF standards
+
+- DKIM (RFC6376): cryptographic signature of certain message content by any signers; verified by DNS lookups
+- SPF (RFC7208): DNS-based identity check of sending server (IP address, MailFrom/ Return-Path values, hostname)
+- DMARC (RFC9989): enforces both DKIM signers and the sending server's identity to match either the exact domain of the sender address found within the "From" header or a common organizational domain; policies looked up via DNS
+- Authentication-Results (RFC8601): lists the results of DKIM, SPF and DMARC checks carried out by any receiving mail server for further client-side analysis
+
+as well as a configurable list of allowed sender addresses for each selector. Violation of the so found policy, i.e., an invalid sender address for the given selector or invalid headers, causes a spam match per default.
 
 An extended sample might look like this:
 
