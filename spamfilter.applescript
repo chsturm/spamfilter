@@ -1,5 +1,5 @@
 /*
-spamfilter for Apple Mail.app on macOS
+spamfilter.scpt for Apple Mail.app on macOS
 Copyright (c) 2026 Christian Sturm
 
 This program is free software: you can redistribute it and/or modify
@@ -1084,7 +1084,7 @@ function getLocalHeader (headerName, searchContent, startPos) {
 		nextLineStart = searchContent[headerEndPos + 1]
 	var lineEndPos = headerEndPos
 	
-	while (line[line.length-1] === ";" || nextLineStart[0] === ' ' || nextLineStart[0] === '\t') {
+	while (line[line.length-1] === ";" || nextLineStart === ' ' || nextLineStart === '\t') {
 		// another parameter in next line
 		headerEndPos = searchContent.indexOf("\n", headerEndPos + 1)
 		// skip empty lines
@@ -2874,7 +2874,8 @@ CliMode.selectorStats = function(args) {
 			}
 			
 			// parallel implementation (NSTask)
-			const taskCount = Math.min(Math.ceil(mailbox.messageCount / 500), 6),
+			const taskCount = Math.min(Math.max(
+				  Math.ceil(mailbox.messageCount / 250), 2), 6),
 				messagesPerTask = Math.max(Math.floor(messageList.length / taskCount), 1),
 				taskResultList = []
 			let lastLeftTs = -1  // timestamp of previous endIdx
@@ -2885,14 +2886,14 @@ CliMode.selectorStats = function(args) {
 				const startIdx = taskIdx * messagesPerTask
 				const endIdx = taskIdx < taskCount-1 ? startIdx + messagesPerTask - 1
 				 : messageList.length - 1
-				CliMode.println(`new Task startIdx: ${startIdx}, endIdx: ${endIdx}`)
+				CliMode.println(` new Task startIdx: ${startIdx}, endIdx: ${endIdx}`)
 				
 				// convert boundaries to timestamps and avoid intersection of task intervals
 				const rawRightTs = new Date(messageList[startIdx].getField2('date')).getTime()
 				const rightTs = rawRightTs == lastLeftTs ? rawRightTs - 1 : rawRightTs,
 					leftTs = new Date(messageList[endIdx].getField2('date')).getTime()
 				lastLeftTs = leftTs
-				CliMode.println(leftTs +','+ rightTs)
+				CliMode.println(` ${leftTs},${rightTs}`)
 				
 				CliMode.selectorStats.enqueueTask(taskQueue, taskIdx,
 				  argsBase.concat('--period', leftTs +','+ rightTs), senderAddressMap)
@@ -2920,7 +2921,7 @@ CliMode.selectorStats = function(args) {
 CliMode.selectorStats.enqueueTask = function(taskQueue, taskIdx, args, senderAddressMap) {
   //CliMode.println(args)
   taskQueue.async(args, (res, error) => {
-	CliMode.println(`Task ${taskIdx} finished`)
+	CliMode.println(` Task ${taskIdx} finished`)
 	if (res === null) {
 		CliMode.println(`No result, error: ${error.localizedDescription.js}`)
 		return
@@ -3297,7 +3298,7 @@ TaskQueue.prototype.wait = function() {
 			taskDesc.completion(ObjC.unwrap(resStr), null)
 		}
 	})
-	delay(0.25)
+	delay(0.1)
 	//CliMode.println('readyQueue.len:'+ this._readyQueue.length)
   }
 }
