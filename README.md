@@ -267,7 +267,7 @@ authRes: {
 }
 Error days: 2025-10-23
 ```
-Ten of eleven messages received in the last 365 days support all authentication methods. On 2025-10-23, a suspicious message was detected only having a DKIM signature from third party `fake.com` and the reply-to address `support@fake.com`.
+Ten of eleven messages received in the last 365 days support all authentication methods. On 2025-10-23, a suspicious message was detected only having a DKIM signature from third party `fake.com` and the reply-to address `support@fake.com`. `DMARC` results rely on the "From" header's sender domain and any subdomains.
 
 `--account-details`
 ```
